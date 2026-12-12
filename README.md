@@ -86,3 +86,38 @@ tailwind.config.js            # ink #0C0C0C / mist #D7E2EA / Kanit / 默认断�
 - 单个墨团 = 拉伸方向 `elong` + 三组谐波边形 + 径向渐变；`INK.maxBlobs = 240` 封顶，静止时 rAF 自动停掉
 
 > 想更"墨"一点：把 `INK.burstExtent` 调小、或把 `grd` 中间两个色标的不透明度调低；想更亮：调高 `alpha` 与色标亮度。
+
+---
+
+## 部署到 GitHub Pages
+
+线上地址：
+
+| 页面 | 链接 |
+| --- | --- |
+| React 作品集 | https://asdfghjasdfl.github.io/exp-wall/ |
+| 星云星空 | https://asdfghjasdfl.github.io/exp-wall/starfield.html |
+| 布料 + 墨水 | https://asdfghjasdfl.github.io/exp-wall/cloth.html |
+
+仓库：https://github.com/asdfghjasdfl/exp-wall
+
+### 怎么更新
+
+改完内容直接提交并推送到 `main` 分支，`.github/workflows/deploy.yml` 会自动重跑构建和部署（约 1–2 分钟），无需手动操作：
+
+```bash
+git add -A
+git commit -m "更新内容"
+git push
+```
+
+也可以在仓库的 Actions 页面手动 `Run workflow` 触发一次。
+
+### 构建相关的三处改动
+
+1. `vite.config.ts`：`base` 在构建时是 `/exp-wall/`，本地 `npm run dev` 仍是根路径 `/`，两边都不用手改
+2. `scripts/copy-extras.mjs` + `package.json` 的 `prebuild`：`npm run build` 前自动把 `starfield.html` / `cloth.html` / `three.min.js` / `gsap.min.js` 复制进 `public/`，Vite 再把 `public/` 原样拷到 `dist/`，所以线上能直接访问这两个单页
+3. `.gitignore`：忽略 `node_modules/`、`dist/`、`installers/`，以及上面那些复制出来的副本
+
+> 如果之后把仓库改名或改挂到自定义域名，记得同步改 `vite.config.ts` 里的 `base`，否则资源路径会 404。
+
