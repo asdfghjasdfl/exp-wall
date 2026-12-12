@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import FadeIn from './FadeIn';
 import ContactButton from './ContactButton';
+import FabricStage from './FabricStage';
 import { COPY, HERO_PORTRAIT } from '../data/portfolio';
 
 const NAV_LINKS = [
@@ -10,8 +12,12 @@ const NAV_LINKS = [
 
 /** 首屏：全屏高度，横向裁切，导航 / 巨型标题 / 人像 / 底部信息条 */
 export default function HeroSection() {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const fabricRef = useRef<HTMLDivElement | null>(null);
+
   return (
     <section
+      ref={sectionRef}
       id="hero"
       className="relative mx-auto flex h-screen w-full flex-col justify-between px-5 pb-7 pt-6 sm:px-8 sm:pb-9 md:px-12 md:pb-12"
       style={{ overflowX: 'clip' }}
@@ -37,7 +43,10 @@ export default function HeroSection() {
       </nav>
 
       {/* 巨型标题 + 人像：纵向排布，任何屏幕下都不会压住标题 */}
-      <div className="relative flex flex-1 flex-col items-center justify-center gap-5 sm:gap-6 md:gap-8">
+      <div
+        ref={fabricRef}
+        className="relative flex flex-1 flex-col items-center justify-center gap-5 sm:gap-6 md:gap-8"
+      >
         <div className="relative z-10 w-full overflow-hidden">
           <FadeIn delay={0.15} y={40} duration={0.9}>
             <h1
@@ -61,6 +70,9 @@ export default function HeroSection() {
           </FadeIn>
         </div>
       </div>
+
+      {/* 布料层：鼠标划过来，标题与人像被这块布带着一起凹下去 */}
+      <FabricStage sectionRef={sectionRef} targetRef={fabricRef} />
 
       {/* 底部信息条 */}
       <div className="relative z-30 flex items-end justify-between gap-4">

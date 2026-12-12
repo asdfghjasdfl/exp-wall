@@ -89,7 +89,8 @@ export default function ProjectsSection() {
   return (
     <section
       id="projects"
-      className="relative z-10 -mt-8 w-full rounded-t-[28px] bg-[#0C0C0C] pt-16 sm:-mt-10 md:-mt-14 md:rounded-t-[48px] md:pt-24"
+      className="relative z-10 -mt-8 w-full rounded-t-[28px] pt-16 sm:-mt-10 md:-mt-14 md:rounded-t-[48px] md:pt-24"
+      style={{ background: 'rgba(12, 12, 12, 0.88)' }}
     >
       <div className="mb-10 px-5 sm:px-8 md:mb-16 md:px-12">
         <FadeIn y={30} duration={0.9}>

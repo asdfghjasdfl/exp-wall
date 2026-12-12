@@ -75,7 +75,8 @@ export default function MarqueeSection() {
     <section
       ref={sectionRef}
       aria-label="作品预览滚动带"
-      className="relative w-full overflow-hidden bg-[#0C0C0C] py-10 sm:py-14 md:py-20"
+      className="relative w-full overflow-hidden py-10 sm:py-14 md:py-20"
+      style={{ background: 'rgba(12, 12, 12, 0.88)' }}
     >
       <div className="flex flex-col gap-3">
         <MarqueeRow images={ROW_ONE} direction={1} offset={offset} />
