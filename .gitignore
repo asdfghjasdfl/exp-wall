@@ -1,0 +1,18 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 构建时由 scripts/copy-extras.mjs 生成的副本（真身在根目录）
+public/starfield.html
+public/cloth.html
+public/three.min.js
+public/gsap.min.js
+
+# 本地安装包，太大不进仓库
+installers/
+
+# 杂项
+*.log
+.DS_Store
+Thumbs.db
+.vite/

@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CLOTH · 布料按压</title>
+    <style>
+      :root {
+        --bg: #08090b;
+        --ink: #ecf1f5;
+        --muted: #8d9dae;
+        --line: rgba(255, 255, 255, 0.055);
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      body {
+        font-family: 'Space Grotesk', 'Helvetica Neue', 'PingFang SC',
+          'Microsoft YaHei', system-ui, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(70% 60% at 50% 30%, rgba(36, 52, 78, 0.55) 0%, rgba(8, 9, 11, 0) 70%),
+          radial-gradient(45% 45% at 82% 84%, rgba(52, 34, 74, 0.4) 0%, rgba(8, 9, 11, 0) 72%),
+          var(--bg);
+        -webkit-font-smoothing: antialiased;
+        cursor: crosshair;
+      }
+
+      #stage {
+        position: fixed;
+        inset: 0;
+        animation: stage-in 1.3s cubic-bezier(0.22, 0.61, 0.36, 1) 0.05s both;
+      }
+
+      @keyframes stage-in {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      /* 跟随鼠标的柔光，铺在布料下面 */
+      #glow {
+        position: fixed;
+        left: -320px;
+        top: -320px;
+        width: 640px;
+        height: 640px;
+        pointer-events: none;
+        background: radial-gradient(
+          circle at 50% 50%,
+          rgba(120, 170, 255, 0.16) 0%,
+          rgba(90, 130, 220, 0.08) 38%,
+          rgba(0, 0, 0, 0) 68%
+        );
+        z-index: 0;
+      }
+
+      /* 布料网格：每一格都是一块被 matrix3d 扭曲的切片 */
+      #cloth {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+      }
+
+      .cell {
+        position: absolute;
+        overflow: hidden;
+        transform-origin: 0 0;
+        backface-visibility: hidden;
+        will-change: transform;
+        contain: paint;
+        pointer-events: none;
+      }
+
+      /* 极淡的经纬线，让"布"的形变看得见 */
+      .cell::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border-right: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        pointer-events: none;
+      }
+
+      .page {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+      }
+
+      .corner {
+        position: absolute;
+        font-size: 10px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: #56657a;
+        white-space: nowrap;
+      }
+      .corner.tl { left: 34px; top: 30px; }
+      .corner.tr { right: 34px; top: 30px; }
+      .corner.bl { left: 34px; bottom: 30px; }
+      .corner.br { right: 34px; bottom: 30px; }
+
+      .center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 26px;
+        text-align: center;
+        padding: 0 24px;
+      }
+
+      .eyebrow {
+        margin: 0;
+        font-size: 11px;
+        letter-spacing: 0.34em;
+        text-transform: uppercase;
+        color: #6f8093;
+      }
+
+      .title {
+        margin: 0;
+        font-size: clamp(46px, 10.5vw, 176px);
+        line-height: 0.94;
+        font-weight: 800;
+        letter-spacing: -0.035em;
+        color: #edf2f7;
+      }
+
+      .desc {
+        margin: 0;
+        max-width: 460px;
+        font-size: 15px;
+        line-height: 1.75;
+        color: #93a4b6;
+        font-weight: 300;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 30px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.035);
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        color: #eaf0f6;
+        text-decoration: none;
+      }
+
+      .btn .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #7ea6ff;
+        box-shadow: 0 0 12px rgba(126, 166, 255, 0.9);
+      }
+
+      /* 霓虹墨水层：浮在页面之上、纯发光叠加，不吃事件也不遮内容 */
+      #ink {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+        pointer-events: none;
+        /* 关键：screen 混合让画布上的"黑"彻底消失，不会盖住下面的作品图 */
+        mix-blend-mode: screen;
+        touch-action: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <div id="glow"></div>
+      <div id="cloth"></div>
+    </div>
+
+    <!-- 霓虹墨水：独立画布，只画特效，不参与页面内容渲染；pointer-events:none -->
+    <canvas id="ink"></canvas>
+
+    <!-- 页面内容模板：每个网格格子里放一份，靠负偏移裁剪出自己那一片 -->
+    <template id="page-tpl">
+      <div class="page">
+        <div class="corner tl">CLOTH / 001</div>
+        <div class="corner tr">NO CANVAS</div>
+        <div class="center">
+          <p class="eyebrow">HTML5 · GSAP · MATRIX3D</p>
+          <h1 class="title">按下这块布</h1>
+          <p class="desc">
+            整页就是一张布。鼠标划过去，网格会把它压出一个凹坑，拉力顺着经纬线传出去；移开，它自己会弹回来。
+          </p>
+          <a class="btn"><span class="dot"></span>按住拖动试试</a>
+        </div>
+        <div class="corner bl">GRID <span class="grid-info"></span></div>
+        <div class="corner br">MOVE YOUR CURSOR</div>
+      </div>
+    </template>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script>
+      window.gsap || document.write('<script src="./gsap.min.js"><\/script>');
+    </script>
+
+    <script>
+      (function () {
+        if (!window.gsap) {
+          console.error('GSAP 未加载，请检查 CDN 或本地 gsap.min.js');
+          return;
+        }
+
+        const CFG = {
+          targetCell: 100, // 目标格子边长（px）
+          minCols: 8,
+          maxCols: 17, // 横向上限，限制总网格数保性能（最多 17 × 11 = 187 格）
+          minRows: 6,
+          maxRows: 11, // 纵向上限
+          radius: 265, // 鼠标影响半径
+          amp: 58, // 鼠标处最大位移
+          stiffness: 0.092, // 回弹弹簧
+          coupling: 0.058, // 邻居耦合（波纹传导）
+          damping: 0.855, // 阻尼
+          maxOffset: 96, // 位移限幅
+        };
+
+        const cloth = document.getElementById('cloth');
+        const glow = document.getElementById('glow');
+        const tpl = document.getElementById('page-tpl');
+
+        let vw = 0, vh = 0;
+        let cols = 0, rows = 0, cellW = 0, cellH = 0;
+        let ox, oy, vx, vy, restX, restY, cells = [];
+        let mx = -9999, my = -9999, prevMx = -9999, prevMy = -9999;
+        let inside = false;
+        let press = 0;
+        let kickX = 0, kickY = 0;
+        let ampBoost = 1;
+
+        /* GSAP：柔光跟随、统一帧循环 */
+        const glowX = gsap.quickTo(glow, 'x', { duration: 0.55, ease: 'power3.out' });
+        const glowY = gsap.quickTo(glow, 'y', { duration: 0.55, ease: 'power3.out' });
+
+        const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+        /* 四个角点 -> matrix3d（透视正确的四边形式变换，边缘无裂缝） */
+        function quadMatrix(x0, y0, x1, y1, x2, y2, x3, y3) {
+          const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+          const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+
+          let a11, a21, a31, a12, a22, a32, a13, a23;
+
+          if (Math.abs(dx3) < 1e-4 && Math.abs(dy3) < 1e-4) {
+            a11 = x1 - x0;
+            a21 = x2 - x1;
+            a31 = x0;
+            a12 = y1 - y0;
+            a22 = y2 - y1;
+            a32 = y0;
+            a13 = 0;
+            a23 = 0;
+          } else {
+            const den = dx1 * dy2 - dy1 * dx2;
+            const d = Math.abs(den) < 1e-4 ? 1e-4 : den;
+            a13 = (dx3 * dy2 - dy3 * dx2) / d;
+            a23 = (dx1 * dy3 - dy1 * dx3) / d;
+            a11 = x1 - x0 + a13 * x1;
+            a21 = x3 - x0 + a23 * x3;
+            a31 = x0;
+            a12 = y1 - y0 + a13 * y1;
+            a22 = y3 - y0 + a23 * y3;
+            a32 = y0;
+          }
+
+          const w = cellW, h = cellH;
+          // 单位方格坐标 -> 本地像素坐标，分子分母同乘 w*h
+          const A = a11 * h, B = a21 * w, C = a31 * w * h;
+          const D = a12 * h, E = a22 * w, F = a32 * w * h;
+          const G = a13 * h, H = a23 * w, I = w * h;
+
+          return (
+            'matrix3d(' +
+            A.toFixed(2) + ',' + D.toFixed(2) + ',0,' + G.toFixed(3) + ',' +
+            B.toFixed(2) + ',' + E.toFixed(2) + ',0,' + H.toFixed(3) + ',' +
+            '0,0,1,0,' +
+            C.toFixed(2) + ',' + F.toFixed(2) + ',0,' + I.toFixed(2) +
+            ')'
+          );
+        }
+
+        /* --------------------------- 建立网格 --------------------------- */
+        function build() {
+          vw = window.innerWidth;
+          vh = window.innerHeight;
+
+          cols = clamp(Math.round(vw / CFG.targetCell), CFG.minCols, CFG.maxCols);
+          rows = clamp(Math.round(vh / CFG.targetCell), CFG.minRows, CFG.maxRows);
+          cellW = vw / cols;
+          cellH = vh / rows;
+
+          const n = (cols + 1) * (rows + 1);
+          ox = new Float32Array(n);
+          oy = new Float32Array(n);
+          vx = new Float32Array(n);
+          vy = new Float32Array(n);
+          restX = new Float32Array(n);
+          restY = new Float32Array(n);
+
+          for (let r = 0; r <= rows; r++) {
+            for (let c = 0; c <= cols; c++) {
+              const i = r * (cols + 1) + c;
+              restX[i] = c * cellW;
+              restY[i] = r * cellH;
+            }
+          }
+
+          // 重建格子
+          cloth.innerHTML = '';
+          cells = [];
+          const gridLabel = cols + ' × ' + rows;
+
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const cell = document.createElement('div');
+              cell.className = 'cell';
+              // +1px 重叠，盖住格与格之间的亚像素缝
+              cell.style.cssText =
+                'left:' + c * cellW + 'px;top:' + r * cellH + 'px;' +
+                'width:' + (cellW + 1) + 'px;height:' + (cellH + 1) + 'px;';
+
+              const frag = tpl.content.cloneNode(true);
+              const page = frag.firstElementChild;
+              page.style.width = vw + 'px';
+              page.style.height = vh + 'px';
+              page.style.left = -c * cellW + 'px';
+              page.style.top = -r * cellH + 'px';
+
+              const info = page.querySelector('.grid-info');
+              if (info) info.textContent = gridLabel;
+
+              cell.appendChild(frag);
+              cloth.appendChild(cell);
+              cells.push(cell);
+            }
+          }
+
+          press = 0;
+          render();
+        }
+
+        /* --------------------------- 物理与渲染 --------------------------- */
+        function update(time, deltaTime) {
+          const dt = clamp(deltaTime / 16.6667, 0.4, 2.4);
+
+          // 按压强度缓入缓出（鼠标离开就归零，布料自己弹回）
+          press += ((inside ? 1 : 0) - press) * Math.min(1, 0.15 * dt);
+
+          // 鼠标拖拽冲量，制造波纹
+          kickX *= Math.pow(0.9, dt);
+          kickY *= Math.pow(0.9, dt);
+
+          const N1 = cols + 1;
+          const R = CFG.radius;
+          const R2 = R * R;
+          const useMouse = press > 0.0005;
+
+          for (let r = 0; r <= rows; r++) {
+            const rowBase = r * N1;
+            for (let c = 0; c <= cols; c++) {
+              const i = rowBase + c;
+              const px = restX[i] + ox[i];
+              const py = restY[i] + oy[i];
+              const dx = mx - px;
+              const dy = my - py;
+              const d2 = dx * dx + dy * dy;
+
+              let tx = 0, ty = 0, near = 0;
+
+              if (useMouse && d2 < R2) {
+                const d = Math.sqrt(d2) || 1;
+                const f = 1 - d / R;
+                // 位移上限不超过到鼠标距离的 40%：越近越"软"，避免节点越过鼠标把格子翻折
+                const mag = Math.min(f * f * press * ampBoost * CFG.amp, d * 0.45);
+                // 朝鼠标方向收拢：布被按下去，四周被拽向坑底
+                tx = (dx / d) * mag;
+                ty = (dy / d) * mag;
+                near = f * f;
+              }
+
+              let nvx = vx[i] + (tx - ox[i]) * CFG.stiffness;
+              let nvy = vy[i] + (ty - oy[i]) * CFG.stiffness;
+
+              // 邻居平均值耦合：扰动顺着网格往外传，形成波纹
+              let sumX = 0, sumY = 0, cnt = 0;
+              if (c > 0) { const j = i - 1; sumX += ox[j]; sumY += oy[j]; cnt++; }
+              if (c < cols) { const j = i + 1; sumX += ox[j]; sumY += oy[j]; cnt++; }
+              if (r > 0) { const j = i - N1; sumX += ox[j]; sumY += oy[j]; cnt++; }
+              if (r < rows) { const j = i + N1; sumX += ox[j]; sumY += oy[j]; cnt++; }
+
+              if (cnt) {
+                nvx += (sumX / cnt - ox[i]) * CFG.coupling;
+                nvy += (sumY / cnt - oy[i]) * CFG.coupling;
+              }
+
+              if (near > 0) {
+                nvx += kickX * near;
+                nvy += kickY * near;
+              }
+
+              nvx *= CFG.damping;
+              nvy *= CFG.damping;
+
+              let nxo = ox[i] + nvx * dt;
+              let nyo = oy[i] + nvy * dt;
+
+              const m = CFG.maxOffset;
+              if (nxo > m) nxo = m; else if (nxo < -m) nxo = -m;
+              if (nyo > m) nyo = m; else if (nyo < -m) nyo = -m;
+
+              ox[i] = nxo;
+              oy[i] = nyo;
+              vx[i] = nvx;
+              vy[i] = nvy;
+            }
+          }
+
+          render();
+        }
+
+        function render() {
+          const N1 = cols + 1;
+          let k = 0;
+          for (let r = 0; r < rows; r++) {
+            const rb = r * N1;
+            const rb2 = rb + N1;
+            for (let c = 0; c < cols; c++) {
+              const iTL = rb + c;
+              const iTR = iTL + 1;
+              const iBL = rb2 + c;
+              const iBR = iBL + 1;
+
+              const cell = cells[k++];
+
+              // 静止（位移足够小）的格子不再写 transform，省掉多余的样式重算
+              if (
+                Math.abs(ox[iTL]) < 0.05 && Math.abs(oy[iTL]) < 0.05 &&
+                Math.abs(ox[iTR]) < 0.05 && Math.abs(oy[iTR]) < 0.05 &&
+                Math.abs(ox[iBL]) < 0.05 && Math.abs(oy[iBL]) < 0.05 &&
+                Math.abs(ox[iBR]) < 0.05 && Math.abs(oy[iBR]) < 0.05
+              ) {
+                if (cell.style.transform) cell.style.transform = '';
+                continue;
+              }
+
+              cell.style.transform = quadMatrix(
+                ox[iTL], oy[iTL],
+                cellW + ox[iTR], oy[iTR],
+                cellW + ox[iBR], cellH + oy[iBR],
+                ox[iBL], cellH + oy[iBL]
+              );
+            }
+          }
+        }
+
+        /* --------------------------- 鼠标 --------------------------- */
+        window.addEventListener(
+          'mousemove',
+          function (e) {
+            mx = e.clientX;
+            my = e.clientY;
+            inside = true;
+
+            if (prevMx > -9000) {
+              kickX = clamp((mx - prevMx) * 0.22, -26, 26);
+              kickY = clamp((my - prevMy) * 0.22, -26, 26);
+            }
+            prevMx = mx;
+            prevMy = my;
+
+            glowX(mx);
+            glowY(my);
+          },
+          { passive: true }
+        );
+
+        window.addEventListener('mouseleave', function () {
+          inside = false;
+        });
+        window.addEventListener('blur', function () {
+          inside = false;
+        });
+
+        // 按下时加深凹陷，松开回弹
+        window.addEventListener('mousedown', function () {
+          ampBoost = 1.7;
+        });
+        window.addEventListener('mouseup', function () {
+          ampBoost = 1;
+        });
+
+        gsap.ticker.add(update);
+
+        /* --------------------------- 自适应 --------------------------- */
+        let resizeTimer = 0;
+        window.addEventListener('resize', function () {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(build, 180);
+        });
+
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(build);
+        } else {
+          build();
+        }
+      })();
+    </script>
+
+    <script>
+      /* ------------------------------------------------------------------
+         霓虹墨水（点击炸开 + 拖动拖尾）
+         - 只承担发光特效，画布 pointer-events:none，不影响任何点击/滚动
+         - 画布清屏后为全透明，配合 CSS mix-blend-mode:screen，黑色不会盖住页面
+         - 点击：0.5s 内扩散到半径约 200px，再花 2s 淡出
+         - 拖动：沿鼠标轨迹落下小墨团，自带横向摆动并慢慢消散
+      ------------------------------------------------------------------ */
+      (function () {
+        const INK = {
+          dprCap: 2,
+          burstExtent: 200, // 炸开后的整体视觉半径
+          spread: 0.5, // 扩散用时（秒）
+          burstLife: 2.5, // 0.5s 扩散 + 2s 淡出
+          trailStep: 9, // 拖动时每隔多少像素落一个墨团
+          trailLife: 1.5,
+          maxBlobs: 240,
+        };
+
+        // 偏霓虹的色相库
+        const HUES = [190, 200, 212, 268, 282, 300, 318, 336, 158];
+        const TAU = Math.PI * 2;
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const pickHue = () => HUES[(Math.random() * HUES.length) | 0];
+        const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+
+        const cvs = document.getElementById('ink');
+        const ctx = cvs.getContext('2d');
+
+        let W = 0,
+          H = 0,
+          DPR = 1;
+        let blobs = [];
+        let running = false;
+        let lastT = 0;
+
+        function resize() {
+          DPR = Math.min(window.devicePixelRatio || 1, INK.dprCap);
+          W = window.innerWidth;
+          H = window.innerHeight;
+          cvs.width = Math.round(W * DPR);
+          cvs.height = Math.round(H * DPR);
+          cvs.style.width = W + 'px';
+          cvs.style.height = H + 'px';
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        }
+
+        function push(b) {
+          blobs.push(b);
+          if (blobs.length > INK.maxBlobs) blobs.splice(0, blobs.length - INK.maxBlobs);
+          if (!running) {
+            running = true;
+            lastT = 0;
+            requestAnimationFrame(frame);
+          }
+        }
+
+        /* 一个墨团：位置 + 半径 + 三组谐波相位 → 有机边缘 */
+        function spawnBurst(x, y, hueIn) {
+          const hue = hueIn == null ? pickHue() : hueIn;
+          const R0 = INK.burstExtent;
+          const base = {
+            spread: INK.spread, life: INK.burstLife, hold: INK.spread / INK.burstLife,
+            lateral: 0, nx: 0, ny: 0, driftX: 0, driftY: 0, freq: 0, t: 0,
+            ph1: rnd(0, TAU), ph2: rnd(0, TAU), ph3: rnd(0, TAU),
+          };
+
+          // 中心主团
+          push(Object.assign({}, base, {
+            x0: x, y0: y,
+            ang: rnd(0, TAU), reach: rnd(6, 22), r0: rnd(32, 46),
+            hue: hue + rnd(-6, 6), alpha: 0.55, elong: 1.15,
+          }));
+
+          // 向外甩出去的墨须：拉长、方向随机
+          const n = 12;
+          for (let i = 0; i < n; i++) {
+            const ang = (i / n) * TAU + rnd(-0.3, 0.3);
+            const reach = Math.pow(rnd(0, 1), 0.65) * R0 * 0.7;
+            push(Object.assign({}, base, {
+              x0: x + Math.cos(ang) * rnd(0, 14),
+              y0: y + Math.sin(ang) * rnd(0, 14),
+              ang: ang, reach: reach, r0: rnd(14, 36),
+              hue: hue + rnd(-18, 18),
+              alpha: rnd(0.32, 0.52), elong: rnd(1.15, 1.7),
+            }));
+          }
+
+          // 散开的墨点颗粒：让墨团有密度和颗粒感
+          for (let i = 0; i < 14; i++) {
+            const ang = rnd(0, TAU);
+            const rad = Math.pow(rnd(0, 1), 0.6) * R0 * 0.8;
+            push(Object.assign({}, base, {
+              x0: x + Math.cos(ang) * rad,
+              y0: y + Math.sin(ang) * rad,
+              ang: ang, reach: rnd(0, 14), r0: rnd(2.5, 9),
+              hue: hue + rnd(-26, 26),
+              alpha: rnd(0.3, 0.55), elong: rnd(1, 1.6),
+            }));
+          }
+
+          // 外围细丝：把边缘拉毛，像墨水在水里散开的触须
+          for (let i = 0; i < 4; i++) {
+            const ang = rnd(0, TAU);
+            push(Object.assign({}, base, {
+              x0: x, y0: y,
+              ang: ang, reach: rnd(R0 * 0.6, R0 * 0.92), r0: rnd(6, 12),
+              hue: hue + rnd(-24, 24),
+              spread: INK.spread * 1.15, alpha: rnd(0.18, 0.3), elong: rnd(1.9, 2.6),
+            }));
+          }
+        }
+
+        /* 拖尾墨团：沿法线方向摆动 + 顺着拖动方向漂移 */
+        function spawnTrail(x, y, ux, uy, speed, hue) {
+          const nx = -uy;
+          const ny = ux;
+          push({
+            x0: x + rnd(-4, 4),
+            y0: y + rnd(-4, 4),
+            ang: Math.atan2(uy, ux) + rnd(-0.5, 0.5),
+            reach: rnd(2, 9),
+            r0: rnd(6, 12) + Math.min(speed, 44) * 0.16,
+            hue: hue + rnd(-14, 14),
+            spread: 0.22, life: INK.trailLife * rnd(0.8, 1.3), hold: 0.12,
+            alpha: rnd(0.3, 0.5),
+            elong: rnd(1.5, 2.4),
+            lateral: rnd(4, 11), freq: rnd(2.2, 4.6),
+            nx: nx, ny: ny,
+            driftX: ux * speed * 0.07,
+            driftY: uy * speed * 0.07,
+            ph1: rnd(0, TAU), ph2: rnd(0, TAU), ph3: rnd(0, TAU),
+            t: 0,
+          });
+        }
+
+        function paint(b) {
+          const p = b.t / b.life;
+          const k = Math.min(1, b.t / b.spread);
+          const e = easeOut(k);
+
+          let cx = b.x0 + Math.cos(b.ang) * b.reach * e;
+          let cy = b.y0 + Math.sin(b.ang) * b.reach * e;
+
+          if (b.lateral) {
+            // 像在水里被搅了一下：横向来回扭动 + 顺着拖动方向漂
+            const w = Math.sin(b.t * b.freq + b.ph1) * b.lateral;
+            cx += b.nx * w + b.driftX * b.t;
+            cy += b.ny * w + b.driftY * b.t;
+          } else {
+            cx += Math.sin(b.t * 0.9 + b.ph1) * 2.2;
+            cy += Math.cos(b.t * 0.8 + b.ph2) * 1.8;
+          }
+
+          const R =
+            Math.max(1.6, b.r0 * (0.5 + 0.66 * e) * (1 + 0.07 * Math.sin(b.t * 2.6 + b.ph3)));
+
+          const fadeIn = b.t < 0.05 ? b.t / 0.05 : 1;
+          const a =
+            (p < b.hold ? 1 : Math.pow(1 - (p - b.hold) / (1 - b.hold), 1.35)) *
+            b.alpha *
+            fadeIn;
+          if (a <= 0.004) return;
+
+          // 外发光：颜色往皮肤外洇开
+          const halo = ctx.createRadialGradient(cx, cy, R * 0.3, cx, cy, R * 2.2);
+          halo.addColorStop(0, 'hsla(' + b.hue + ',100%,66%,' + a * 0.10 + ')');
+          halo.addColorStop(0.55, 'hsla(' + b.hue + ',100%,58%,' + a * 0.05 + ')');
+          halo.addColorStop(1, 'hsla(' + b.hue + ',100%,58%,0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(cx, cy, R * 2.2, 0, TAU);
+          ctx.fill();
+
+          // 墨团本体：先按拉伸方向倾斜，再用三组谐波把轮廓搅成不规则形状
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(b.ang);
+          ctx.scale(b.elong, 1 / b.elong);
+
+          const seg = 22;
+          ctx.beginPath();
+          for (let i = 0; i <= seg; i++) {
+            const ang = (i / seg) * TAU;
+            const rr =
+              R *
+              (1 +
+                0.2 * Math.sin(3 * ang + b.ph1 + b.t * 1.5) +
+                0.12 * Math.sin(5 * ang - b.ph2 - b.t * 1.2) +
+                0.07 * Math.sin(8 * ang + b.ph3 + b.t * 2.1));
+            const px = Math.cos(ang) * rr;
+            const py = Math.sin(ang) * rr;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+
+          const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.05);
+          grd.addColorStop(0, 'hsla(' + b.hue + ',100%,76%,' + a * 0.9 + ')');
+          grd.addColorStop(0.62, 'hsla(' + b.hue + ',100%,62%,' + a * 0.62 + ')');
+          grd.addColorStop(0.9, 'hsla(' + (b.hue + 8) + ',100%,54%,' + a * 0.22 + ')');
+          grd.addColorStop(1, 'hsla(' + (b.hue + 16) + ',100%,50%,0)');
+          ctx.fillStyle = grd;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function frame(now) {
+          let dt = lastT ? (now - lastT) / 1000 : 1 / 60;
+          lastT = now;
+          if (dt > 0.05) dt = 0.05;
+
+          ctx.clearRect(0, 0, W, H);
+          ctx.globalCompositeOperation = 'lighter';
+
+          for (let i = blobs.length - 1; i >= 0; i--) {
+            const b = blobs[i];
+            b.t += dt;
+            if (b.t >= b.life) {
+              blobs.splice(i, 1);
+              continue;
+            }
+            paint(b);
+          }
+
+          ctx.globalCompositeOperation = 'source-over';
+          if (blobs.length) {
+            requestAnimationFrame(frame);
+          } else {
+            running = false;
+            lastT = 0;
+            ctx.clearRect(0, 0, W, H);
+          }
+        }
+
+        /* ------------------------------ 输入 ------------------------------ */
+        let dragging = false;
+        let baseHue = pickHue();
+        let lastX = 0,
+          lastY = 0,
+          acc = 0;
+
+        window.addEventListener('pointerdown', function (e) {
+          if (e.button > 0) return;
+          dragging = true;
+          baseHue = pickHue();
+          lastX = e.clientX;
+          lastY = e.clientY;
+          acc = 0;
+          spawnBurst(e.clientX, e.clientY, baseHue);
+        });
+
+        window.addEventListener(
+          'pointermove',
+          function (e) {
+            if (!dragging) return;
+            const dx = e.clientX - lastX;
+            const dy = e.clientY - lastY;
+            const d = Math.hypot(dx, dy);
+            if (d < 0.6) return;
+
+            const ux = dx / d;
+            const uy = dy / d;
+            acc += d;
+            let travelled = 0;
+            while (acc >= INK.trailStep) {
+              acc -= INK.trailStep;
+              travelled += INK.trailStep;
+              spawnTrail(lastX + ux * travelled, lastY + uy * travelled, ux, uy, d, baseHue);
+            }
+            lastX = e.clientX;
+            lastY = e.clientY;
+          },
+          { passive: true }
+        );
+
+        const endDrag = function () {
+          dragging = false;
+        };
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
+        window.addEventListener('blur', endDrag);
+        document.addEventListener('mouseleave', endDrag);
+
+        resize();
+        let rt = 0;
+        window.addEventListener('resize', function () {
+          clearTimeout(rt);
+          rt = setTimeout(resize, 120);
+        });
+      })();
+    </script>
+  </body>
+</html>
