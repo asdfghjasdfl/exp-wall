@@ -9,11 +9,14 @@ import { useEffect, useRef, type RefObject } from 'react';
    ------------------------------------------------------------------ */
 
 const CFG = {
-  targetCell: 128, // 目标格子边长（px）
-  minCols: 8,
-  maxCols: 16, // 横向上限，限制总网格数保性能
-  minRows: 5,
-  maxRows: 10, // 纵向上限
+  targetCell: 64, // 目标格子边长（px）：越小越细腻，格子边界越不明显
+  maxCell: 84, // 格子边长上限（大屏时按总格数反推，避免格子被撑大）
+  maxCells: 360, // 总格数上限：密度与帧率的平衡点
+  minCols: 14,
+  maxCols: 28, // 横向上限
+  minRows: 12,
+  maxRows: 22, // 纵向上限
+  overlap: 1.5, // 相邻格的横向重叠（px），盖住亚像素缝
   radius: 265, // 鼠标影响半径
   amp: 58, // 鼠标处最大位移
   stiffness: 0.092, // 回弹弹簧
@@ -178,8 +181,20 @@ export default function FabricStage({ sectionRef, targetRef }: Props) {
       const W = secRect.width;
       const H = secRect.height;
 
-      cols = clamp(Math.round(W / CFG.targetCell), CFG.minCols, CFG.maxCols);
-      rows = clamp(Math.round(H / CFG.targetCell), CFG.minRows, CFG.maxRows);
+      // 先按目标边长切，再用总格数上限反推边长：大屏不会被切得过密，小屏也不会太粗
+      const cellSize = clamp(
+        Math.max(CFG.targetCell, Math.sqrt((W * H) / CFG.maxCells)),
+        CFG.targetCell,
+        CFG.maxCell,
+      );
+      cols = clamp(Math.round(W / cellSize), CFG.minCols, CFG.maxCols);
+      rows = clamp(Math.round(H / cellSize), CFG.minRows, CFG.maxRows);
+
+      if (cols * rows > CFG.maxCells) {
+        const s = Math.sqrt(CFG.maxCells / (cols * rows));
+        cols = clamp(Math.round(cols * s), CFG.minCols, CFG.maxCols);
+        rows = clamp(Math.round(rows * s), CFG.minRows, CFG.maxRows);
+      }
       cellW = W / cols;
       cellH = H / rows;
       n1 = cols + 1;
@@ -223,28 +238,30 @@ export default function FabricStage({ sectionRef, targetRef }: Props) {
         for (let c = 0; c < cols; c++) {
           const cell = document.createElement('div');
           cell.setAttribute('aria-hidden', 'true');
-          // +1px 重叠，盖住格与格之间的亚像素缝
+          // 位置取整 + 相邻格重叠 overlap px：既避开亚像素缝，也盖住格与格之间的细线
+          const left = Math.round(c * cellW);
+          const top = Math.round(r * cellH);
           cell.style.cssText =
             'position:absolute;overflow:hidden;transform-origin:0 0;' +
-            'backface-visibility:hidden;will-change:transform;contain:paint;' +
+            'backface-visibility:hidden;contain:paint;' +
             'pointer-events:none;z-index:1;' +
             'left:' +
-            c * cellW +
+            left +
             'px;top:' +
-            r * cellH +
+            top +
             'px;' +
             'width:' +
-            (cellW + 1) +
+            (Math.ceil(cellW) + CFG.overlap) +
             'px;height:' +
-            (cellH + 1) +
+            (Math.ceil(cellH) + CFG.overlap) +
             'px;';
 
           const page = document.createElement('div');
           page.style.cssText =
             'position:absolute;left:' +
-            -c * cellW +
+            -left +
             'px;top:' +
-            -r * cellH +
+            -top +
             'px;' +
             'width:' +
             W +
