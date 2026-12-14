@@ -39,6 +39,11 @@ body {
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
+  /* 中文字形比拉丁字母高：标题行高压到 0.85–0.9 时，字形上下会顶出元素盒子，
+     background-clip:text 只给盒子范围内上色，溢出的笔画就变成透明（看起来被切掉）。
+     上下补一点 padding 把渐变背景铺到字形外沿，再用等量负 margin 让排版位置保持不变。 */
+  padding-block: 0.18em;
+  margin-block: -0.18em;
 }
 
 /* ------------------ 项目堆叠卡片的 sticky top 偏移 ------------------ */
