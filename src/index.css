@@ -21,7 +21,10 @@ body,
 }
 
 body {
-  font-family: 'Kanit', ui-sans-serif, system-ui, sans-serif;
+  /* 英文走 Kanit，中文回退到系统中文字体，保证中英文混排都清楚 */
+  font-family:
+    'Kanit', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Source Han Sans SC',
+    'Noto Sans CJK SC', ui-sans-serif, system-ui, sans-serif;
   font-weight: 400;
   color: #d7e2ea;
   -webkit-font-smoothing: antialiased;

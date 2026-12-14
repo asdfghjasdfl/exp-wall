@@ -5,9 +5,9 @@ import FabricStage from './FabricStage';
 import { COPY, HERO_PORTRAIT } from '../data/portfolio';
 
 const NAV_LINKS = [
-  { label: 'About', href: '#about' },
-  { label: 'Projects', href: '#projects' },
-  { label: 'Contact', href: '#contact' },
+  { label: '关于', href: '#about' },
+  { label: '项目', href: '#projects' },
+  { label: '联系', href: '#contact' },
 ];
 
 /** 首屏：全屏高度，横向裁切，导航 / 巨型标题 / 人像 / 底部信息条 */

@@ -29,32 +29,32 @@ export type Project = {
 export const PROJECTS: Project[] = [
   {
     number: '01',
-    name: 'Lumen Studio',
-    category: 'Brand / Web',
+    name: '流光工作室',
+    category: '品牌 · 网页',
     col1Image1: 'https://picsum.photos/seed/hero-program-project-01-a/600/450',
     col1Image2: 'https://picsum.photos/seed/hero-program-project-01-b/600/450',
     col2Image: 'https://picsum.photos/seed/hero-program-project-01-c/700/1000',
   },
   {
     number: '02',
-    name: 'Nebula OS',
-    category: 'Product / UI',
+    name: '星云系统',
+    category: '产品 · 界面',
     col1Image1: 'https://picsum.photos/seed/hero-program-project-02-a/600/450',
     col1Image2: 'https://picsum.photos/seed/hero-program-project-02-b/600/450',
     col2Image: 'https://picsum.photos/seed/hero-program-project-02-c/700/1000',
   },
   {
     number: '03',
-    name: 'Aurora Grid',
-    category: 'Data / Motion',
+    name: '极光网格',
+    category: '数据 · 动效',
     col1Image1: 'https://picsum.photos/seed/hero-program-project-03-a/600/450',
     col1Image2: 'https://picsum.photos/seed/hero-program-project-03-b/600/450',
     col2Image: 'https://picsum.photos/seed/hero-program-project-03-c/700/1000',
   },
   {
     number: '04',
-    name: 'Kinetic Type',
-    category: 'Type / Experiment',
+    name: '动态字体',
+    category: '字体 · 实验',
     col1Image1: 'https://picsum.photos/seed/hero-program-project-04-a/600/450',
     col1Image2: 'https://picsum.photos/seed/hero-program-project-04-b/600/450',
     col2Image: 'https://picsum.photos/seed/hero-program-project-04-c/700/1000',
@@ -64,9 +64,9 @@ export const PROJECTS: Project[] = [
 /** 文案集中管理 */
 export const COPY = {
   heroName: '火山君',
-  heroKicker: 'CREATIVE DEVELOPER · PORTFOLIO 2026',
-  aboutTitle: 'About me',
+  heroKicker: '创意开发者 · 2026 作品集',
+  aboutTitle: '关于我',
   aboutBody: '这里放你的自我介绍啊喂',
-  projectTitle: 'Project',
+  projectTitle: '项目',
   contact: '联系我',
 };

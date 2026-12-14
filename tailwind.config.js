@@ -8,7 +8,18 @@ export default {
         mist: '#D7E2EA',
       },
       fontFamily: {
-        kanit: ['Kanit', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // Kanit 只有拉丁字形，中文回退到系统中文字体，避免落成异形宋体/合成字形
+        kanit: [
+          'Kanit',
+          'PingFang SC',
+          'Hiragino Sans GB',
+          'Microsoft YaHei',
+          'Source Han Sans SC',
+          'Noto Sans CJK SC',
+          'ui-sans-serif',
+          'system-ui',
+          'sans-serif',
+        ],
       },
       screens: {
         sm: '640px',
