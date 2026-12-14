@@ -167,6 +167,10 @@ export default function FabricStage({ sectionRef, targetRef }: Props) {
 
     /* --------------------------- 建立网格 --------------------------- */
     function build() {
+      // 克隆前必须让原区块可见：否则重复 build（resize 与 boot 定时器各来一次）
+      // 会把 visibility:hidden 一起克隆进副本，整块内容凭空消失
+      target!.style.visibility = '';
+
       const secRect = section!.getBoundingClientRect();
       const tRect = target!.getBoundingClientRect();
       if (secRect.width < 1 || secRect.height < 1) return;
@@ -262,15 +266,15 @@ export default function FabricStage({ sectionRef, targetRef }: Props) {
             relH +
             'px;' +
             'margin:0;max-width:none;flex:0 0 auto;pointer-events:none;' +
-            'will-change:auto;';
+            'visibility:visible;will-change:auto;';
 
           // 副本必须定格在"最终态"：清掉 Framer Motion 留在内联样式上的
-          // opacity / transform / filter（入场动画没跑完时克隆会复制到半透明状态）
+          // opacity / transform / filter / visibility（入场动画没跑完时克隆会复制到半透明状态）
           copy.querySelectorAll<HTMLElement>('*').forEach((el) => {
-            if (el === copy) return;
             if (el.style.opacity) el.style.opacity = '';
             if (el.style.transform) el.style.transform = '';
             if (el.style.filter) el.style.filter = '';
+            if (el.style.visibility === 'hidden') el.style.visibility = '';
             if (el.style.willChange) el.style.willChange = '';
           });
 
@@ -531,7 +535,8 @@ export default function FabricStage({ sectionRef, targetRef }: Props) {
 
     // 入场动画（FadeIn 用的是 whileInView，会写内联 opacity / transform）落定后再抓快照
     bootTimer = window.setTimeout(() => {
-      build();
+      // resize 可能已经抢先建好了网格，别在隐藏态再克隆一遍
+      if (!built) build();
       lastTime = 0;
       raf = requestAnimationFrame(tick);
     }, CFG.bootDelay);
