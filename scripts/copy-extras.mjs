@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const files = ['starfield.html', 'cloth.html', 'three.min.js', 'gsap.min.js'];
+const files = ['starfield.html', 'cloth.html', 'click-fx.html', 'three.min.js', 'gsap.min.js'];
 
 await mkdir(join(root, 'public'), { recursive: true });
 

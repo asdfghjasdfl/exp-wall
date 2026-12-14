@@ -5,6 +5,7 @@ dist/
 # 构建时由 scripts/copy-extras.mjs 生成的副本（真身在根目录）
 public/starfield.html
 public/cloth.html
+public/click-fx.html
 public/three.min.js
 public/gsap.min.js
 

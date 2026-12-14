@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 
 /* ------------------------------------------------------------------
-   霓虹墨水（点击炸开 + 拖动拖尾）
+   霓虹墨水（点击炸开 + 冲击波环 + 拖动拖尾）
    - 只承担发光特效，画布 pointer-events:none，不影响任何点击 / 滚动
    - 画布清屏后为全透明，配合 CSS mix-blend-mode:screen，黑色不会盖住下面的作品图
-   - 点击：0.5s 内扩散到半径约 200px，再花 2s 淡出
+   - 点击：墨团 0.5s 内扩散到半径约 200px 再花 2s 淡出；同时推出三圈冲击波环（0.9s 走完）
    - 拖动：沿鼠标轨迹落下小墨团，自带横向摆动并慢慢消散
    ------------------------------------------------------------------ */
 
@@ -16,6 +16,17 @@ const INK = {
   trailStep: 9, // 拖动时每隔多少像素落一个墨团
   trailLife: 1.5,
   maxBlobs: 240,
+};
+
+/** 点击冲击波环：三圈同心圆往外推，和墨团同色系 */
+const RING = {
+  count: 3,
+  gap: 0.07, // 三圈之间的出场间隔（秒）
+  dur: 0.9, // 单圈寿命（秒）
+  r0: 16, // 起始半径
+  r1: 190, // 扩散终点，和墨水的 200px 视觉半径贴合
+  w0: 6, // 起始线宽
+  maxRings: 6, // 同时在场的环上限（= 两次点击），连点时不会叠成一团乱线
 };
 
 /** 偏霓虹的色相库 */
@@ -49,6 +60,14 @@ interface InkBlob {
   t: number;
 }
 
+interface ShockRing {
+  x: number;
+  y: number;
+  hue: number;
+  t: number; // 负数 = 还没到出场时间
+  dur: number;
+}
+
 export default function InkLayer() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -63,6 +82,7 @@ export default function InkLayer() {
     let H = 0;
     let DPR = 1;
     const blobs: InkBlob[] = [];
+    const rings: ShockRing[] = [];
     let running = false;
     let lastT = 0;
     let raf = 0;
@@ -78,14 +98,51 @@ export default function InkLayer() {
       ctx!.setTransform(DPR, 0, 0, DPR, 0, 0);
     }
 
+    function ensureRunning() {
+      if (running) return;
+      running = true;
+      lastT = 0;
+      raf = requestAnimationFrame(frame);
+    }
+
     function push(b: InkBlob) {
       blobs.push(b);
       if (blobs.length > INK.maxBlobs) blobs.splice(0, blobs.length - INK.maxBlobs);
-      if (!running) {
-        running = true;
-        lastT = 0;
-        raf = requestAnimationFrame(frame);
+      ensureRunning();
+    }
+
+    /* 冲击波：点击点往外推三圈，颜色跟墨团同色相 */
+    function spawnRings(x: number, y: number, hue: number) {
+      // 同一处反复点：先收掉还没走完的旧波，保证每次都是干净的三圈
+      for (let i = rings.length - 1; i >= 0; i--) {
+        if (Math.hypot(rings[i].x - x, rings[i].y - y) < 90) rings.splice(i, 1);
       }
+      for (let i = 0; i < RING.count; i++) {
+        rings.push({ x, y, hue: hue + rnd(-6, 6), t: -i * RING.gap, dur: RING.dur });
+      }
+      // 不同位置连点时只保留最近两拨波，屏幕上永远不会堆成一片乱线
+      if (rings.length > RING.maxRings) rings.splice(0, rings.length - RING.maxRings);
+      ensureRunning();
+    }
+
+    function paintRing(r: ShockRing, p: number) {
+      const rad = RING.r0 + (RING.r1 - RING.r0) * p;
+      const a = Math.pow(1 - p, 1.7);
+      if (a <= 0.004) return;
+
+      // 外圈辉光：更宽更淡，让细线在深底上也有"发光"的边缘
+      ctx.strokeStyle = 'hsla(' + r.hue + ',100%,64%,' + a * 0.2 + ')';
+      ctx.lineWidth = Math.max(2, RING.w0 * 3.2 * (1 - p));
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, rad, 0, TAU);
+      ctx.stroke();
+
+      // 主环
+      ctx.strokeStyle = 'hsla(' + r.hue + ',100%,68%,' + a + ')';
+      ctx.lineWidth = Math.max(0.6, RING.w0 * (1 - p) + 0.7);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, rad, 0, TAU);
+      ctx.stroke();
     }
 
     /* 一个墨团：位置 + 半径 + 三组谐波相位 → 有机边缘 */
@@ -289,8 +346,21 @@ export default function InkLayer() {
         paint(b);
       }
 
+      // 环压在墨团上层，看起来像从墨里推出来的
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i];
+        r.t += dt;
+        if (r.t < 0) continue;
+        const p = r.t / r.dur;
+        if (p >= 1) {
+          rings.splice(i, 1);
+          continue;
+        }
+        paintRing(r, p);
+      }
+
       ctx.globalCompositeOperation = 'source-over';
-      if (blobs.length) {
+      if (blobs.length || rings.length) {
         raf = requestAnimationFrame(frame);
       } else {
         running = false;
@@ -314,6 +384,7 @@ export default function InkLayer() {
       lastY = e.clientY;
       acc = 0;
       spawnBurst(e.clientX, e.clientY, baseHue);
+      spawnRings(e.clientX, e.clientY, baseHue);
     }
 
     function onPointerMove(e: PointerEvent) {

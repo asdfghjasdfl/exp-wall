@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>点击特效实验室</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: #0c0c0c;
+        color: #d7e2ea;
+        font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      }
+      body {
+        padding: 32px 20px 80px;
+        overflow-x: hidden;
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: clamp(22px, 3vw, 34px);
+        letter-spacing: -0.02em;
+      }
+      .sub {
+        margin: 0 0 26px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: rgb(215 226 234 / 0.6);
+      }
+      .bar {
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 28px;
+        padding: 12px 0;
+        background: rgb(12 12 12 / 0.9);
+        backdrop-filter: blur(8px);
+      }
+      .bar button {
+        padding: 8px 14px;
+        border: 1px solid rgb(215 226 234 / 0.22);
+        border-radius: 999px;
+        background: transparent;
+        color: #d7e2ea;
+        font-size: 13px;
+        cursor: pointer;
+        transition: 0.18s ease;
+      }
+      .bar button:hover {
+        border-color: rgb(215 226 234 / 0.5);
+      }
+      .bar button.on {
+        border-color: transparent;
+        background: linear-gradient(123deg, #18011f 7%, #b600a8 37%, #7621b0 72%, #be4c00 100%);
+        color: #fff;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        overflow: hidden;
+        border: 1px solid rgb(215 226 234 / 0.16);
+        border-radius: 18px;
+        background: rgb(215 226 234 / 0.03);
+      }
+      .card img {
+        display: block;
+        width: 100%;
+        height: 190px;
+        object-fit: cover;
+      }
+      .card .meta {
+        padding: 12px 14px 16px;
+      }
+      .card h2 {
+        margin: 0 0 4px;
+        font-size: 15px;
+      }
+      .card p {
+        margin: 0;
+        font-size: 12px;
+        color: rgb(215 226 234 / 0.55);
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 28px;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        padding: 12px 22px;
+        border: 0;
+        border-radius: 999px;
+        background: linear-gradient(123deg, #18011f 7%, #b600a8 37%, #7621b0 72%, #be4c00 100%);
+        color: #fff;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .actions .ghost {
+        background: transparent;
+        border: 1px solid rgb(215 226 234 / 0.3);
+      }
+      #fx {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        pointer-events: none;
+        mix-blend-mode: screen;
+      }
+      .hint {
+        margin-top: 18px;
+        font-size: 12px;
+        color: rgb(215 226 234 / 0.45);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>点击特效实验室</h1>
+      <p class="sub">
+        在页面任意位置点一下就会触发。上面切换效果，默认「全部叠加」。这层特效是透明的、不接收点击，
+        下面卡片和按钮照常可用 —— 和主页面的墨水层一个套路。
+      </p>
+
+      <div class="bar" id="bar"></div>
+
+      <div class="grid">
+        <article class="card">
+          <img src="https://picsum.photos/seed/fx-a/640/420" alt="" />
+          <div class="meta"><h2>流光工作室</h2><p>品牌 · 网页</p></div>
+        </article>
+        <article class="card">
+          <img src="https://picsum.photos/seed/fx-b/640/420" alt="" />
+          <div class="meta"><h2>星云系统</h2><p>产品 · 界面</p></div>
+        </article>
+        <article class="card">
+          <img src="https://picsum.photos/seed/fx-c/640/420" alt="" />
+          <div class="meta"><h2>极光网格</h2><p>数据 · 动效</p></div>
+        </article>
+        <article class="card">
+          <img src="https://picsum.photos/seed/fx-d/640/420" alt="" />
+          <div class="meta"><h2>动态字体</h2><p>字体 · 实验</p></div>
+        </article>
+      </div>
+
+      <div class="actions">
+        <button id="counter">点我试试：0</button>
+        <button class="ghost" onclick="alert('按钮正常可点，特效层没有挡')">验证按钮可用</button>
+      </div>
+
+      <p class="hint">提示：键盘 0–6 也能切换效果（0 = 全部叠加）。</p>
+    </div>
+
+    <canvas id="fx"></canvas>
+
+    <script>
+      const cv = document.getElementById('fx');
+      const ctx = cv.getContext('2d');
+      let W = 0,
+        H = 0,
+        dpr = 1;
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        cv.style.width = W + 'px';
+        cv.style.height = H + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      resize();
+      window.addEventListener('resize', resize, { passive: true });
+
+      /* ------------------------- 效果清单 ------------------------- */
+      const EFFECTS = [
+        { key: 1, name: '冲击波环', make: makeRing },
+        { key: 2, name: '粒子迸发', make: makeBurst },
+        { key: 3, name: '星芒闪', make: makeFlare },
+        { key: 4, name: '字符迸发', make: makeGlyphs },
+        { key: 5, name: '水面涟漪', make: makeRipple },
+        { key: 6, name: '光斑绽放', make: makeBloom },
+      ];
+
+      let mode = 0; // 0 = 全部叠加
+      const items = [];
+
+      const rand = (a, b) => a + Math.random() * (b - a);
+      const hue = () => Math.floor(rand(0, 360));
+      const neon = (h, a = 1) => `hsl(${h} 95% 64% / ${a})`;
+
+      /* 1. 冲击波环：两三圈圆环向外扩，边缘先粗后细 */
+      function makeRing(x, y, now) {
+        const h = hue();
+        for (let i = 0; i < 3; i++) {
+          items.push({ type: 'ring', x, y, t0: now + i * 70, dur: 900, h, i });
+        }
+      }
+
+      /* 2. 粒子迸发：十几颗带重力的火星，带一小段拖尾 */
+      function makeBurst(x, y, now) {
+        const parts = [];
+        const n = 16;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2);
+          const sp = rand(120, 420);
+          parts.push({
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - rand(0, 90),
+            r: rand(1.8, 4.2),
+            h: hue(),
+          });
+        }
+        items.push({ type: 'burst', x, y, t0: now, dur: 820, parts });
+      }
+
+      /* 3. 星芒闪：四正四斜的细长光芒，先拉长再收 */
+      function makeFlare(x, y, now) {
+        items.push({ type: 'flare', x, y, t0: now, dur: 620, h: hue() });
+      }
+
+      /* 4. 字符迸发：✦ ✧ ＊ ＋ × 一边上飘一边转，慢慢透明 */
+      function makeGlyphs(x, y, now) {
+        const chars = ['✦', '✧', '＊', '＋', '×', '◆', '·'];
+        const glyphs = [];
+        for (let i = 0; i < 11; i++) {
+          glyphs.push({
+            ch: chars[Math.floor(rand(0, chars.length))],
+            vx: rand(-150, 150),
+            vy: rand(-230, -70),
+            size: rand(12, 26),
+            rot: rand(0, 6.28),
+            spin: rand(-6, 6),
+            h: hue(),
+          });
+        }
+        items.push({ type: 'glyph', x, y, t0: now, dur: 1000, glyphs });
+      }
+
+      /* 5. 水面涟漪：压扁的同心椭圆，像水滴落进水 */
+      function makeRipple(x, y, now) {
+        const h = hue();
+        for (let i = 0; i < 3; i++) {
+          items.push({ type: 'ripple', x, y, t0: now + i * 130, dur: 1100, h });
+        }
+      }
+
+      /* 6. 光斑绽放：一团柔光扩散开再消散 */
+      function makeBloom(x, y, now) {
+        items.push({ type: 'bloom', x, y, t0: now, dur: 700, h: hue() });
+      }
+
+      /* ------------------------- 绘制 ------------------------- */
+      function draw(it, p, now) {
+        const t = (now - it.t0) / 1000;
+
+        if (it.type === 'ring') {
+          const r = 16 + p * 190;
+          ctx.globalAlpha = Math.pow(1 - p, 1.7);
+          ctx.strokeStyle = neon(it.h);
+          ctx.lineWidth = 6 * (1 - p) + 0.7;
+          ctx.beginPath();
+          ctx.arc(it.x, it.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          return;
+        }
+
+        if (it.type === 'burst') {
+          ctx.globalAlpha = 1 - p;
+          for (const pt of it.parts) {
+            const x = it.x + pt.vx * t;
+            const y = it.y + pt.vy * t + 520 * t * t * 0.5;
+            const r = pt.r * (1 - p * 0.7);
+            ctx.fillStyle = neon(pt.h);
+            ctx.beginPath();
+            ctx.arc(x, y, Math.max(0.4, r), 0, Math.PI * 2);
+            ctx.fill();
+            // 拖尾
+            ctx.strokeStyle = neon(pt.h, 0.45);
+            ctx.lineWidth = Math.max(0.5, r * 0.7);
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x - pt.vx * 0.022, y - (pt.vy + 520 * t) * 0.022);
+            ctx.stroke();
+          }
+          return;
+        }
+
+        if (it.type === 'flare') {
+          const grow = p < 0.3 ? p / 0.3 : 1 - (p - 0.3) / 0.7;
+          const len = 26 + grow * 130;
+          ctx.globalAlpha = (1 - p) * 0.95;
+          ctx.strokeStyle = neon(it.h);
+          ctx.lineCap = 'round';
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            const l = i % 2 === 0 ? len : len * 0.55;
+            ctx.lineWidth = (i % 2 === 0 ? 3 : 1.6) * (1 - p * 0.8);
+            ctx.beginPath();
+            ctx.moveTo(it.x + Math.cos(a) * 6, it.y + Math.sin(a) * 6);
+            ctx.lineTo(it.x + Math.cos(a) * l, it.y + Math.sin(a) * l);
+            ctx.stroke();
+          }
+          // 中心亮点
+          const g = ctx.createRadialGradient(it.x, it.y, 0, it.x, it.y, 40 * (1 - p) + 6);
+          g.addColorStop(0, neon(it.h, 0.9 * (1 - p)));
+          g.addColorStop(1, neon(it.h, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(it.x, it.y, 40, 0, Math.PI * 2);
+          ctx.fill();
+          return;
+        }
+
+        if (it.type === 'glyph') {
+          ctx.globalAlpha = Math.pow(1 - p, 1.2);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (const gl of it.glyphs) {
+            const x = it.x + gl.vx * t;
+            const y = it.y + gl.vy * t + 150 * t * t;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(gl.rot + gl.spin * t);
+            ctx.fillStyle = neon(gl.h);
+            ctx.font = `600 ${gl.size}px system-ui, sans-serif`;
+            ctx.fillText(gl.ch, 0, 0);
+            ctx.restore();
+          }
+          return;
+        }
+
+        if (it.type === 'ripple') {
+          const r = 14 + p * 210;
+          ctx.globalAlpha = Math.pow(1 - p, 1.4) * 0.85;
+          ctx.strokeStyle = neon(it.h);
+          ctx.lineWidth = 3.4 * (1 - p) + 0.5;
+          ctx.beginPath();
+          ctx.ellipse(it.x, it.y, r, r * 0.42, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          return;
+        }
+
+        if (it.type === 'bloom') {
+          const r = 24 + p * 170;
+          const g = ctx.createRadialGradient(it.x, it.y, 0, it.x, it.y, r);
+          g.addColorStop(0, neon(it.h, 0.55 * (1 - p)));
+          g.addColorStop(0.45, neon(it.h, 0.22 * (1 - p)));
+          g.addColorStop(1, neon(it.h, 0));
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(it.x, it.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          return;
+        }
+      }
+
+      function frame(now) {
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          const p = (now - it.t0) / it.dur;
+          if (p < 0) continue;
+          if (p >= 1) {
+            items.splice(i, 1);
+            continue;
+          }
+          draw(it, p, now);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      /* ------------------------- 交互 ------------------------- */
+      function fire(x, y) {
+        const now = performance.now();
+        for (const e of EFFECTS) {
+          if (mode === 0 || mode === e.key) e.make(x, y, now);
+        }
+      }
+
+      window.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        fire(e.clientX, e.clientY);
+      });
+
+      // 切换按钮
+      const bar = document.getElementById('bar');
+      const opts = [{ key: 0, name: '全部叠加' }, ...EFFECTS.map((e) => ({ key: e.key, name: e.name }))];
+      opts.forEach((o) => {
+        const b = document.createElement('button');
+        b.textContent = o.key === 0 ? o.name : `${o.key}. ${o.name}`;
+        b.className = o.key === mode ? 'on' : '';
+        b.dataset.key = String(o.key);
+        b.addEventListener('click', () => setMode(o.key));
+        bar.appendChild(b);
+      });
+
+      function setMode(k) {
+        mode = k;
+        bar.querySelectorAll('button').forEach((b) => {
+          b.classList.toggle('on', Number(b.dataset.key) === k);
+        });
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key >= '0' && e.key <= '6') setMode(Number(e.key));
+      });
+
+      // 验证按钮可点
+      let n = 0;
+      const counter = document.getElementById('counter');
+      counter.addEventListener('click', () => {
+        n += 1;
+        counter.textContent = `点我试试：${n}`;
+      });
+    </script>
+  </body>
+</html>
